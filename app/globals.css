@@ -1,0 +1,8 @@
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+*{box-sizing:border-box} html,body{height:100%} body{margin:0;background:#f4f2ed;color:#27282b;font-family:'Noto Sans KR',sans-serif;-webkit-font-smoothing:antialiased} button,textarea{font:inherit} button{cursor:pointer} ::-webkit-scrollbar{width:5px}::-webkit-scrollbar-thumb{background:#d8d3ca;border-radius:9px}
+.noise{background-color:#f3eee4;background-image:radial-gradient(rgba(86,75,50,.10) .7px,transparent .7px);background-size:12px 12px}
+.safe-bottom{padding-bottom:max(16px,env(safe-area-inset-bottom))}
+@keyframes pop{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}} .pop{animation:pop .3s ease-out}

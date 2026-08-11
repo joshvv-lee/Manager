@@ -1,0 +1,17 @@
+-- ThreadDay initial schema. Run in the Supabase SQL editor for local development.
+create extension if not exists "pgcrypto";
+create type message_role as enum ('user', 'assistant', 'system');
+create type task_status as enum ('todo', 'doing', 'done');
+
+create table threads (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade, title text not null, emoji text default '💬', created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+create table messages (id uuid primary key default gen_random_uuid(), thread_id uuid not null references threads(id) on delete cascade, role message_role not null, content text not null, parsed_payload jsonb, created_at timestamptz not null default now());
+create table calendar_events (id uuid primary key default gen_random_uuid(), thread_id uuid not null references threads(id) on delete cascade, google_event_id text, title text not null, starts_at timestamptz not null, ends_at timestamptz not null, timezone text not null default 'Asia/Seoul', status text not null default 'draft' check (status in ('draft','confirmed','cancelled')), created_at timestamptz not null default now());
+create table agendas (id uuid primary key default gen_random_uuid(), event_id uuid not null references calendar_events(id) on delete cascade, content text not null, position integer not null default 0, created_at timestamptz not null default now());
+create table tasks (id uuid primary key default gen_random_uuid(), thread_id uuid not null references threads(id) on delete cascade, event_id uuid references calendar_events(id) on delete set null, content text not null, status task_status not null default 'todo', due_at timestamptz, position integer not null default 0, created_at timestamptz not null default now(), completed_at timestamptz);
+create index messages_thread_created_idx on messages(thread_id, created_at); create index events_thread_starts_idx on calendar_events(thread_id, starts_at); create index tasks_thread_status_idx on tasks(thread_id, status);
+alter table threads enable row level security; alter table messages enable row level security; alter table calendar_events enable row level security; alter table agendas enable row level security; alter table tasks enable row level security;
+create policy "users own threads" on threads for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "users own messages" on messages for all using (exists(select 1 from threads t where t.id=thread_id and t.user_id=auth.uid())) with check (exists(select 1 from threads t where t.id=thread_id and t.user_id=auth.uid()));
+create policy "users own events" on calendar_events for all using (exists(select 1 from threads t where t.id=thread_id and t.user_id=auth.uid())) with check (exists(select 1 from threads t where t.id=thread_id and t.user_id=auth.uid()));
+create policy "users own agendas" on agendas for all using (exists(select 1 from calendar_events e join threads t on t.id=e.thread_id where e.id=event_id and t.user_id=auth.uid())) with check (exists(select 1 from calendar_events e join threads t on t.id=e.thread_id where e.id=event_id and t.user_id=auth.uid()));
+create policy "users own tasks" on tasks for all using (exists(select 1 from threads t where t.id=thread_id and t.user_id=auth.uid())) with check (exists(select 1 from threads t where t.id=thread_id and t.user_id=auth.uid()));
