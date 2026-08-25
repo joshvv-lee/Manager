@@ -1,45 +1,371 @@
 "use client";
-import { useMemo, useRef, useState } from "react";
-import { CalendarDays, Check, ChevronDown, ChevronLeft, CirclePlus, Clock3, Hash, Inbox, Menu, MessageCircle, MoreHorizontal, Paperclip, Search, Send, Sparkles, SquarePen, Users, X } from "lucide-react";
-import { parseScheduleMock, ParsedSchedule } from "@/lib/mock-ai";
 
-const starter = "내일 오후 2시 Oracle TDE / OKV 기술논의 1시간.\nTDE 적용범위하고 OKV 키관리 방식 논의.";
-const threads = [
-  { icon:"🔐", name:"Oracle TDE / OKV 기술논의", preview:"내일 오후 2시 · 1시간", time:"방금", active:true },
-  { icon:"🚀", name:"Q3 제품 로드맵", preview:"디자인 시안 리뷰가 필요해요", time:"오전 10:24" },
-  { icon:"☕", name:"민지님과 커피챗", preview:"금요일 오후 3시 · 판교", time:"어제" },
-  { icon:"🏠", name:"개인 일정", preview:"이번 주 장보기 목록", time:"8월 9일" },
+import { useMemo, useState } from "react";
+import {
+  BarChart3,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  Circle,
+  Clock3,
+  ListTodo,
+  MessageCircle,
+  MoreHorizontal,
+  Plus,
+  Search,
+  Send,
+  Sparkles,
+  Tag,
+} from "lucide-react";
+
+type Status = "done" | "doing" | "waiting" | "todo";
+
+type Activity = {
+  id: number;
+  type: "user" | "ai" | "system";
+  text: string;
+  time: string;
+  status?: Status;
+};
+
+type Thread = {
+  id: string;
+  icon: string;
+  prefix: string;
+  name: string;
+  preview: string;
+  updatedAt: string;
+  done: number;
+  doing: number;
+  waiting: number;
+  activities: Activity[];
+};
+
+const seedThreads: Thread[] = [
+  {
+    id: "de",
+    icon: "🤖",
+    prefix: "DE",
+    name: "Digital Employee",
+    preview: "컨설팅 킥오프 준비",
+    updatedAt: "10:32",
+    done: 3,
+    doing: 1,
+    waiting: 1,
+    activities: [
+      { id: 1, type: "user", text: "컨설턴트 인원 확정했어", time: "09:08" },
+      { id: 2, type: "ai", text: "[DE] 컨설턴트 인원 확정", time: "09:08", status: "done" },
+      { id: 3, type: "user", text: "목요일 오전 10시에 킥오프하기로 했어", time: "10:31" },
+      { id: 4, type: "ai", text: "[DE] 킥오프 일정 확정 · 목요일 10:00", time: "10:32", status: "done" },
+      { id: 5, type: "system", text: "NEXT · 킥오프 아젠다 및 참석자 역할 정리", time: "" },
+    ],
+  },
+  {
+    id: "tde",
+    icon: "🔐",
+    prefix: "TDE",
+    name: "Oracle TDE / OKV",
+    preview: "개발환경 구성 요청 · 담당자 A",
+    updatedAt: "어제",
+    done: 2,
+    doing: 0,
+    waiting: 1,
+    activities: [
+      { id: 1, type: "user", text: "TDE·OKV 자산등록 완료", time: "09:11" },
+      { id: 2, type: "ai", text: "[TDE] TDE·OKV 자산등록", time: "09:11", status: "done" },
+      { id: 3, type: "user", text: "개발환경 구성 요청했어", time: "16:42" },
+      { id: 4, type: "ai", text: "[TDE] 개발환경 구성 요청 완료", time: "16:42", status: "done" },
+      { id: 5, type: "system", text: "WAITING · 개발환경 구성 완료 회신", time: "" },
+    ],
+  },
+  {
+    id: "idix",
+    icon: "🗄️",
+    prefix: "IDIX",
+    name: "Data Platform",
+    preview: "Data Catalog 이슈 해결",
+    updatedAt: "어제",
+    done: 1,
+    doing: 0,
+    waiting: 0,
+    activities: [
+      { id: 1, type: "user", text: "Data Catalog 이슈 해결했어", time: "17:23" },
+      { id: 2, type: "ai", text: "[IDIX] Data Catalog 이슈 원인 확인 및 해결", time: "17:23", status: "done" },
+    ],
+  },
+  {
+    id: "tableau",
+    icon: "📊",
+    prefix: "TABLEAU",
+    name: "Tableau / BI",
+    preview: "재계약 투자심의 작성",
+    updatedAt: "어제",
+    done: 0,
+    doing: 1,
+    waiting: 0,
+    activities: [
+      { id: 1, type: "system", text: "DOING · 재계약 투자심의 작성", time: "" },
+    ],
+  },
+  {
+    id: "infra",
+    icon: "🏢",
+    prefix: "INFRA",
+    name: "Infra / Data Center",
+    preview: "케이블 포설 요청",
+    updatedAt: "어제",
+    done: 0,
+    doing: 0,
+    waiting: 1,
+    activities: [
+      { id: 1, type: "system", text: "TODO · 데이터센터 케이블 포설 요청", time: "" },
+    ],
+  },
 ];
 
-export default function Home(){
- const [value,setValue]=useState(""); const [message,setMessage]=useState(starter); const [parsed,setParsed]=useState<ParsedSchedule>(()=>parseScheduleMock(starter)); const [confirmed,setConfirmed]=useState(false); const [sent,setSent]=useState(true); const [mobileThreads,setMobileThreads]=useState(false); const [done,setDone]=useState<boolean[]>([false,false]); const end=useRef<HTMLDivElement>(null);
- const dateText=useMemo(()=>new Intl.DateTimeFormat("ko-KR",{month:"long",day:"numeric",weekday:"short"}).format(new Date(parsed.date)),[parsed.date]);
- function submit(){if(!value.trim())return; setMessage(value);setParsed(parseScheduleMock(value));setSent(true);setConfirmed(false);setDone([false,false]);setValue("");setTimeout(()=>end.current?.scrollIntoView({behavior:"smooth"}),50)}
- return <main className="h-[100dvh] overflow-hidden p-0 md:p-4 xl:p-6">
-  <div className="mx-auto flex h-full max-w-[1440px] overflow-hidden bg-white md:rounded-[28px] md:border md:border-line md:shadow-card">
-   <aside className={`${mobileThreads?"flex":"hidden"} absolute inset-0 z-40 w-full flex-col bg-warm md:static md:flex md:w-[330px] lg:w-[370px] md:border-r md:border-line`}>
-    <div className="flex h-20 items-center px-5"><div className="flex items-center gap-2 text-[21px] font-extrabold tracking-tight"><span className="grid h-8 w-8 place-items-center rounded-xl bg-yellow text-sm">T</span>ThreadDay</div><button aria-label="스레드 닫기" onClick={()=>setMobileThreads(false)} className="ml-auto rounded-full p-2 md:hidden"><X size={21}/></button><button aria-label="새 스레드" className="ml-auto rounded-full border border-line bg-white p-2.5 text-ink shadow-sm"><SquarePen size={18}/></button></div>
-    <div className="px-5"><div className="flex items-center gap-2 rounded-xl border border-line bg-white px-3 py-2.5 text-sm text-muted"><Search size={17}/><input className="w-full bg-transparent outline-none" placeholder="스레드 검색"/></div></div>
-    <div className="mt-6 flex items-center px-5 text-xs font-bold tracking-[.12em] text-muted"><span>스레드</span><span className="ml-2 rounded-md bg-[#e9e5dc] px-1.5 py-0.5 text-[10px]">4</span><MoreHorizontal className="ml-auto" size={17}/></div>
-    <div className="mt-2 flex-1 space-y-1 overflow-y-auto px-3">{threads.map((t,i)=><button key={t.name} onClick={()=>setMobileThreads(false)} className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left transition ${i===0?"bg-white shadow-sm":"hover:bg-white/70"}`}><span className="grid h-11 w-11 shrink-0 place-items-center rounded-[15px] bg-[#eeebe4] text-xl">{t.icon}</span><span className="min-w-0 flex-1"><span className="block truncate text-[14px] font-bold">{t.name}</span><span className="mt-1 block truncate text-xs text-muted">{t.preview}</span></span><span className="self-start pt-1 text-[10px] text-muted">{t.time}</span></button>)}</div>
-    <div className="m-4 flex items-center gap-3 rounded-2xl border border-line bg-white p-3"><div className="grid h-10 w-10 place-items-center rounded-full bg-ink text-xs font-bold text-white">JD</div><div><p className="text-sm font-bold">정다은</p><p className="text-[11px] text-muted">da.eun@threadday.kr</p></div><ChevronDown className="ml-auto text-muted" size={17}/></div>
-   </aside>
-   <section className="flex min-w-0 flex-1 flex-col bg-[#f5f2ea]">
-    <header className="flex h-20 shrink-0 items-center border-b border-black/5 bg-white/80 px-4 backdrop-blur md:px-7"><button aria-label="스레드 목록" onClick={()=>setMobileThreads(true)} className="mr-3 rounded-full p-2 md:hidden"><Menu size={22}/></button><div className="grid h-10 w-10 place-items-center rounded-[14px] bg-[#ece8df] text-lg">🔐</div><div className="ml-3 min-w-0"><h1 className="truncate text-[15px] font-extrabold">Oracle TDE / OKV 기술논의</h1><p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500"/>AI 일정 도우미가 함께하고 있어요</p></div><div className="ml-auto flex items-center gap-1"><button aria-label="검색" className="rounded-full p-2.5 hover:bg-white"><Search size={19}/></button><button aria-label="멤버" className="hidden rounded-full p-2.5 hover:bg-white sm:block"><Users size={19}/></button><button aria-label="더 보기" className="rounded-full p-2.5 hover:bg-white"><MoreHorizontal size={20}/></button></div></header>
-    <div className="noise flex-1 overflow-y-auto px-3 py-6 sm:px-7 lg:px-12"><div className="mx-auto max-w-[760px]">
-     <div className="mb-7 text-center"><span className="rounded-full bg-black/10 px-3 py-1 text-[10px] font-medium text-[#6f6a61]">{dateText}</span></div>
-     <div className="mb-5 flex max-w-[85%] items-start gap-2.5"><div className="grid h-9 w-9 shrink-0 place-items-center rounded-[13px] bg-yellow text-sm font-extrabold">T</div><div><p className="mb-1 text-[11px] font-bold text-[#69655d]">ThreadDay AI</p><div className="rounded-[4px_18px_18px_18px] bg-white px-4 py-3 text-[13px] leading-6 shadow-sm">안녕하세요, 다은님! 👋<br/>자연어로 일정을 알려주세요. 제가 시간과 할 일을 깔끔하게 정리해 드릴게요.</div></div></div>
-     {sent&&<><div className="mb-5 ml-auto flex max-w-[88%] justify-end"><div className="whitespace-pre-line rounded-[18px_4px_18px_18px] bg-yellow px-4 py-3 text-[13px] leading-6 shadow-sm">{message}</div></div>
-     <div className="pop mb-5 flex items-start gap-2.5"><div className="grid h-9 w-9 shrink-0 place-items-center rounded-[13px] bg-yellow text-sm font-extrabold">T</div><div className="min-w-0 max-w-[560px] flex-1"><p className="mb-1 flex items-center gap-1 text-[11px] font-bold text-[#69655d]">ThreadDay AI <Sparkles size={11}/></p><div className="overflow-hidden rounded-[4px_20px_20px_20px] bg-white shadow-card"><div className="border-b border-line px-5 py-4"><p className="text-[11px] font-bold text-[#a16d10]">일정으로 정리했어요</p><h2 className="mt-1.5 text-[17px] font-extrabold leading-6">{parsed.title}</h2></div><div className="space-y-4 px-5 py-4">
-      <div className="flex gap-3"><CalendarDays size={18} className="mt-0.5 text-[#a16d10]"/><div><p className="text-sm font-bold">{parsed.dateLabel}, {dateText}</p><p className="mt-0.5 text-xs text-muted">{parsed.startTime} – {parsed.endTime} · 1시간</p></div></div>
-      <div className="flex gap-3"><Hash size={18} className="mt-0.5 text-[#a16d10]"/><div><p className="mb-2 text-sm font-bold">논의할 내용</p><ul className="space-y-1.5">{parsed.agendas.map(a=><li className="flex gap-2 text-xs text-[#66635e]" key={a}><span>•</span>{a}</li>)}</ul></div></div>
-      <div className="flex gap-3"><Check size={18} className="mt-0.5 text-[#a16d10]"/><div className="flex-1"><p className="mb-2 text-sm font-bold">할 일</p>{parsed.tasks.map((t,i)=><button key={t} onClick={()=>setDone(d=>d.map((x,n)=>n===i?!x:x))} className="mb-1.5 flex w-full items-center gap-2 rounded-lg bg-[#f7f5f0] px-2.5 py-2 text-left text-xs"><span className={`grid h-4 w-4 place-items-center rounded border ${done[i]?"border-ink bg-ink text-white":"border-[#c9c5bb]"}`}>{done[i]&&<Check size={11}/>}</span><span className={done[i]?"text-muted line-through":""}>{t}</span></button>)}</div></div>
-     </div>{!confirmed?<div className="flex border-t border-line p-3"><button className="flex-1 rounded-xl px-4 py-2.5 text-sm font-bold text-muted hover:bg-[#f7f5f0]">수정할게요</button><button onClick={()=>setConfirmed(true)} className="flex-1 rounded-xl bg-ink px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-black">이대로 추가</button></div>:<div className="flex items-center gap-2 border-t border-line bg-emerald-50 px-5 py-3.5 text-xs font-bold text-emerald-700"><span className="grid h-5 w-5 place-items-center rounded-full bg-emerald-500 text-white"><Check size={12}/></span>캘린더에 추가했어요 <span className="font-normal text-emerald-600">(모의 연동)</span></div>}</div></div></div></>}
-     <div ref={end}/>
-    </div></div>
-    <div className="safe-bottom shrink-0 border-t border-black/5 bg-white px-3 pt-3 sm:px-6"><div className="mx-auto max-w-[760px]"><div className="flex items-end gap-2 rounded-2xl border border-line bg-[#faf9f6] p-2 shadow-sm focus-within:border-[#d6c363]"><button aria-label="파일 첨부" className="mb-0.5 rounded-xl p-2 text-muted hover:bg-white"><Paperclip size={19}/></button><textarea aria-label="메시지" rows={1} value={value} onChange={e=>setValue(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();submit()}}} className="max-h-28 min-h-10 flex-1 resize-none bg-transparent py-2 text-[13px] leading-6 outline-none" placeholder="일정을 편하게 말해보세요..."/><button aria-label="보내기" onClick={submit} disabled={!value.trim()} className="mb-0.5 grid h-9 w-9 place-items-center rounded-xl bg-yellow text-ink transition disabled:bg-[#e7e3da] disabled:text-[#aaa69d]"><Send size={17}/></button></div><p className="pt-2 text-center text-[10px] text-muted">ThreadDay AI는 실수할 수 있어요. 중요한 일정은 한 번 더 확인해 주세요.</p></div></div>
-   </section>
-   <aside className="hidden w-[300px] shrink-0 border-l border-line bg-white xl:block"><div className="border-b border-line p-6"><p className="text-xs font-bold text-muted">내일의 일정</p><div className="mt-4 rounded-2xl bg-warm p-4"><div className="flex items-center gap-2 text-xs font-bold"><Clock3 size={15} className="text-[#a16d10]"/>오후 2:00</div><p className="mt-2 text-sm font-extrabold leading-5">Oracle TDE / OKV<br/>기술논의</p><p className="mt-2 text-[11px] text-muted">1시간 · Google Calendar</p></div></div><div className="p-6"><div className="flex items-center"><p className="text-xs font-bold text-muted">할 일</p><span className="ml-auto rounded-full bg-[#f0ede6] px-2 py-0.5 text-[10px]">2</span></div><div className="mt-4 space-y-3">{parsed.tasks.map((t,i)=><div key={t} className="flex items-start gap-2.5 text-xs leading-5"><span className="mt-0.5 h-4 w-4 shrink-0 rounded border border-[#c9c5bb]"/>{t}</div>)}</div><button className="mt-5 flex items-center gap-1 text-xs font-bold text-[#9a6912]"><CirclePlus size={15}/>할 일 추가</button></div></aside>
-  </div>
- </main>
+const statusMeta: Record<Status, { label: string; icon: JSX.Element; className: string }> = {
+  done: { label: "완료", icon: <CheckCircle2 size={14} />, className: "text-emerald-700 bg-emerald-50" },
+  doing: { label: "진행", icon: <Clock3 size={14} />, className: "text-amber-700 bg-amber-50" },
+  waiting: { label: "대기", icon: <Clock3 size={14} />, className: "text-sky-700 bg-sky-50" },
+  todo: { label: "예정", icon: <Circle size={14} />, className: "text-slate-600 bg-slate-100" },
+};
+
+export default function Home() {
+  const [threads, setThreads] = useState(seedThreads);
+  const [selectedId, setSelectedId] = useState("de");
+  const [mobileDetail, setMobileDetail] = useState(false);
+  const [tab, setTab] = useState<"threads" | "today" | "timeline" | "review">("threads");
+  const [input, setInput] = useState("");
+
+  const selected = useMemo(
+    () => threads.find((thread) => thread.id === selectedId) ?? threads[0],
+    [threads, selectedId]
+  );
+
+  const totals = useMemo(() => {
+    const done = threads.reduce((sum, t) => sum + t.done, 0);
+    const doing = threads.reduce((sum, t) => sum + t.doing, 0);
+    const waiting = threads.reduce((sum, t) => sum + t.waiting, 0);
+    return { done, doing, waiting, total: done + doing + waiting };
+  }, [threads]);
+
+  function selectThread(id: string) {
+    setSelectedId(id);
+    setMobileDetail(true);
+  }
+
+  function addActivity() {
+    const text = input.trim();
+    if (!text) return;
+    const now = new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
+    setThreads((prev) =>
+      prev.map((thread) => {
+        if (thread.id !== selected.id) return thread;
+        return {
+          ...thread,
+          preview: text,
+          updatedAt: "방금",
+          activities: [
+            ...thread.activities,
+            { id: Date.now(), type: "user", text, time: now },
+            {
+              id: Date.now() + 1,
+              type: "ai",
+              text: `[${thread.prefix}] ${text}`,
+              time: now,
+              status: "doing",
+            },
+          ],
+        };
+      })
+    );
+    setInput("");
+  }
+
+  return (
+    <main className="min-h-[100dvh] bg-[#eef1f5] text-[#202124] md:p-4">
+      <div className="mx-auto flex h-[100dvh] max-w-[1440px] overflow-hidden bg-white md:h-[calc(100dvh-32px)] md:rounded-[28px] md:border md:border-black/5 md:shadow-2xl">
+        <aside className={`${mobileDetail ? "hidden" : "flex"} w-full shrink-0 flex-col bg-white md:flex md:w-[360px] md:border-r md:border-black/5`}>
+          <div className="flex h-20 items-center px-5">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[.18em] text-slate-400">Personal Work OS</p>
+              <h1 className="mt-1 text-[22px] font-black tracking-tight">Work Threads</h1>
+            </div>
+            <button className="ml-auto grid h-10 w-10 place-items-center rounded-full bg-[#f3f5f7]" aria-label="새 스레드"><Plus size={19} /></button>
+          </div>
+
+          <div className="px-5">
+            <div className="flex items-center gap-2 rounded-2xl bg-[#f5f6f8] px-3.5 py-3 text-sm text-slate-400">
+              <Search size={17} />
+              <input className="w-full bg-transparent outline-none placeholder:text-slate-400" placeholder="업무 스레드 검색" />
+            </div>
+          </div>
+
+          <div className="mt-5 px-5">
+            <div className="rounded-3xl bg-[#202124] p-4 text-white">
+              <div className="flex items-center justify-between text-xs text-white/60">
+                <span>오늘 진행상황</span>
+                <span>{totals.total} | ✓{totals.done} | →{totals.waiting}</span>
+              </div>
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                <Metric label="완료" value={totals.done} />
+                <Metric label="진행" value={totals.doing} />
+                <Metric label="대기" value={totals.waiting} />
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-6 flex items-center px-5 text-[11px] font-bold uppercase tracking-[.13em] text-slate-400">
+            <span>Threads</span>
+            <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px]">{threads.length}</span>
+            <MoreHorizontal className="ml-auto" size={17} />
+          </div>
+
+          <div className="mt-2 flex-1 overflow-y-auto px-3 pb-24 md:pb-4">
+            {threads.map((thread) => (
+              <button
+                key={thread.id}
+                onClick={() => selectThread(thread.id)}
+                className={`mb-1 flex w-full gap-3 rounded-2xl p-3.5 text-left transition ${selected.id === thread.id ? "bg-[#f4f6f8]" : "hover:bg-[#f8f9fa]"}`}
+              >
+                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white text-xl shadow-sm ring-1 ring-black/5">{thread.icon}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-2">
+                    <span className="truncate text-[14px] font-extrabold">{thread.prefix} · {thread.name}</span>
+                    <span className="ml-auto shrink-0 text-[10px] text-slate-400">{thread.updatedAt}</span>
+                  </span>
+                  <span className="mt-1 block truncate text-xs text-slate-500">{thread.preview}</span>
+                  <span className="mt-2 flex items-center gap-1.5 text-[10px] font-semibold">
+                    <span className="rounded-full bg-emerald-50 px-2 py-1 text-emerald-700">✓ {thread.done}</span>
+                    {thread.doing > 0 && <span className="rounded-full bg-amber-50 px-2 py-1 text-amber-700">◐ {thread.doing}</span>}
+                    {thread.waiting > 0 && <span className="rounded-full bg-sky-50 px-2 py-1 text-sky-700">→ {thread.waiting}</span>}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </aside>
+
+        <section className={`${mobileDetail ? "flex" : "hidden"} min-w-0 flex-1 flex-col bg-[#f5f7f9] md:flex`}>
+          <header className="flex h-20 shrink-0 items-center border-b border-black/5 bg-white px-4 md:px-6">
+            <button onClick={() => setMobileDetail(false)} className="mr-2 rounded-full p-2 md:hidden" aria-label="목록으로"><ChevronLeft size={22} /></button>
+            <div className="grid h-11 w-11 place-items-center rounded-2xl bg-[#f3f4f6] text-xl">{selected.icon}</div>
+            <div className="ml-3 min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="rounded-md bg-[#202124] px-2 py-0.5 text-[10px] font-extrabold text-white">[{selected.prefix}]</span>
+                <h2 className="truncate text-[15px] font-black">{selected.name}</h2>
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500">✓ {selected.done} 완료 · ◐ {selected.doing} 진행 · → {selected.waiting} 대기</p>
+            </div>
+            <button className="ml-auto rounded-full p-2.5 hover:bg-slate-100"><Search size={18} /></button>
+            <button className="rounded-full p-2.5 hover:bg-slate-100"><MoreHorizontal size={19} /></button>
+          </header>
+
+          <div className="flex-1 overflow-y-auto px-3 py-6 sm:px-6 lg:px-12">
+            <div className="mx-auto max-w-[760px]">
+              <div className="mb-7 text-center"><span className="rounded-full bg-slate-200/80 px-3 py-1 text-[10px] font-medium text-slate-500">8월 25일</span></div>
+
+              <div className="mb-5 flex max-w-[90%] items-start gap-2.5">
+                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#202124] text-white"><Sparkles size={15} /></div>
+                <div>
+                  <p className="mb-1 text-[11px] font-bold text-slate-500">Work AI</p>
+                  <div className="rounded-[5px_18px_18px_18px] bg-white px-4 py-3 text-[13px] leading-6 shadow-sm ring-1 ring-black/5">
+                    이 방은 <b>[{selected.prefix}] {selected.name}</b> 업무 흐름을 기록해요. 편하게 한 일을 말하면 상태와 다음 액션을 정리합니다.
+                  </div>
+                </div>
+              </div>
+
+              {selected.activities.map((activity) => {
+                if (activity.type === "system") {
+                  return (
+                    <div key={activity.id} className="my-4 flex justify-center">
+                      <div className="flex items-center gap-2 rounded-full bg-slate-200/80 px-3 py-1.5 text-[10px] font-bold text-slate-600">
+                        <Tag size={12} />{activity.text}
+                      </div>
+                    </div>
+                  );
+                }
+                if (activity.type === "user") {
+                  return (
+                    <div key={activity.id} className="mb-4 ml-auto flex max-w-[86%] justify-end">
+                      <div>
+                        <div className="rounded-[18px_5px_18px_18px] bg-[#ffe46b] px-4 py-3 text-[13px] leading-6 shadow-sm">{activity.text}</div>
+                        <p className="mt-1 text-right text-[9px] text-slate-400">{activity.time}</p>
+                      </div>
+                    </div>
+                  );
+                }
+                return (
+                  <div key={activity.id} className="mb-5 flex max-w-[90%] items-start gap-2.5">
+                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#202124] text-white"><Sparkles size={15} /></div>
+                    <div className="min-w-0">
+                      <p className="mb-1 text-[11px] font-bold text-slate-500">Work AI</p>
+                      <div className="rounded-[5px_18px_18px_18px] bg-white p-4 shadow-sm ring-1 ring-black/5">
+                        <p className="text-[13px] font-bold leading-6">{activity.text}</p>
+                        {activity.status && (
+                          <div className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${statusMeta[activity.status].className}`}>
+                            {statusMeta[activity.status].icon}{statusMeta[activity.status].label}
+                          </div>
+                        )}
+                      </div>
+                      <p className="mt-1 text-[9px] text-slate-400">{activity.time}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="border-t border-black/5 bg-white px-3 py-3 sm:px-6">
+            <div className="mx-auto max-w-[760px]">
+              <div className="flex items-end gap-2 rounded-2xl bg-[#f4f6f8] p-2 ring-1 ring-black/5 focus-within:ring-[#e6cc4b]">
+                <button className="mb-0.5 grid h-9 w-9 place-items-center rounded-xl text-slate-500 hover:bg-white" aria-label="추가"><Plus size={18} /></button>
+                <textarea
+                  rows={1}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      addActivity();
+                    }
+                  }}
+                  className="max-h-24 min-h-10 flex-1 resize-none bg-transparent py-2 text-[13px] leading-6 outline-none"
+                  placeholder="오늘 한 일을 편하게 입력하세요..."
+                />
+                <button onClick={addActivity} disabled={!input.trim()} className="mb-0.5 grid h-9 w-9 place-items-center rounded-xl bg-[#202124] text-white disabled:bg-slate-300" aria-label="보내기"><Send size={16} /></button>
+              </div>
+              <p className="pt-2 text-center text-[9px] text-slate-400">Demo mode · 실제 업무 데이터와 비밀키는 저장하지 않습니다.</p>
+            </div>
+          </div>
+        </section>
+
+        <nav className="fixed inset-x-0 bottom-0 z-50 flex h-[68px] border-t border-black/5 bg-white/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+          <NavButton icon={<MessageCircle size={19} />} label="Threads" active={tab === "threads"} onClick={() => { setTab("threads"); setMobileDetail(false); }} />
+          <NavButton icon={<ListTodo size={19} />} label="Today" active={tab === "today"} onClick={() => setTab("today")} />
+          <NavButton icon={<CalendarDays size={19} />} label="Timeline" active={tab === "timeline"} onClick={() => setTab("timeline")} />
+          <NavButton icon={<BarChart3 size={19} />} label="Review" active={tab === "review"} onClick={() => setTab("review")} />
+        </nav>
+      </div>
+    </main>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-2xl bg-white/10 p-3">
+      <p className="text-[10px] text-white/55">{label}</p>
+      <p className="mt-1 text-xl font-black">{value}</p>
+    </div>
+  );
+}
+
+function NavButton({ icon, label, active, onClick }: { icon: JSX.Element; label: string; active: boolean; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className={`flex flex-1 flex-col items-center justify-center gap-1 text-[10px] font-bold ${active ? "text-[#202124]" : "text-slate-400"}`}>
+      <span className={`grid h-8 w-12 place-items-center rounded-full ${active ? "bg-[#fff0a6]" : ""}`}>{icon}</span>
+      {label}
+    </button>
+  );
 }
